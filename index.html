@@ -1,0 +1,1462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Glassy Sidebar V3 + Optimized Liquid Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --sidebar-width: 268px;
+      --sidebar-collapsed-width: 68px;
+      --liquid-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+      --liquid-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+      --duration-sidebar: 0.44s;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    html, body {
+      width: 100%;
+      max-width: 100vw;
+      min-height: 100dvh;
+      background-color: #02040a;
+      overflow-x: hidden;
+      color: #ffffff;
+    }
+
+    body {
+      display: flex;
+      align-items: stretch;
+      justify-content: center;
+      padding: 12px;
+    }
+
+    /* ================= GPU-LIGHT LIQUID BACKGROUND ================= */
+    /* Replaced heavy animated SVG + dual 75px blur orbs with a single GPU-composited radial gradient mesh */
+    .bg-canvas {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse 85% 65% at 75% 30%, rgba(37, 99, 235, 0.55) 0%, rgba(29, 78, 216, 0.18) 45%, transparent 75%),
+        radial-gradient(ellipse 75% 60% at 15% 80%, rgba(59, 130, 246, 0.35) 0%, rgba(15, 23, 42, 0.2) 50%, transparent 80%),
+        linear-gradient(160deg, #07122e 0%, #030612 52%, #000000 100%);
+    }
+
+    .bg-glow-layer {
+      position: fixed;
+      inset: -15%;
+      z-index: 0;
+      pointer-events: none;
+      background: radial-gradient(circle at 60% 45%, rgba(59, 130, 246, 0.22), transparent 55%);
+      will-change: transform;
+      animation: gpuDrift 14s ease-in-out infinite alternate;
+    }
+
+    @keyframes gpuDrift {
+      0% { transform: translate3d(-2%, -2%, 0) scale(1); }
+      100% { transform: translate3d(3%, 3%, 0) scale(1.06); }
+    }
+
+    /* ================= MAIN WORKSPACE LAYOUT ================= */
+    .app-shell {
+      position: relative;
+      z-index: 10;
+      width: 100%;
+      max-width: 1340px;
+      min-height: calc(100dvh - 24px);
+      display: flex;
+      gap: 12px;
+      align-items: stretch;
+    }
+
+    /* Shared Glass Panel (Optimized blur radius for smooth 60fps mobile scrolling) */
+    .glass-panel {
+      position: relative;
+      border-radius: 26px;
+      background: linear-gradient(
+        145deg,
+        rgba(255, 255, 255, 0.11) 0%,
+        rgba(255, 255, 255, 0.04) 45%,
+        rgba(10, 18, 38, 0.45) 100%
+      );
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      box-shadow:
+        0 20px 45px -12px rgba(0, 0, 0, 0.75),
+        inset 0 1px 1px rgba(255, 255, 255, 0.28);
+    }
+
+    .glass-panel::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      padding: 1px;
+      background: linear-gradient(
+        135deg,
+        rgba(255, 255, 255, 0.72) 0%,
+        rgba(255, 255, 255, 0.18) 28%,
+        rgba(255, 255, 255, 0.05) 60%,
+        rgba(255, 255, 255, 0.18) 100%
+      );
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      pointer-events: none;
+    }
+
+    /* Backdrop dim when mobile sidebar expands */
+    .mobile-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 4, 10, 0.55);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      z-index: 28;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+    }
+
+    /* ================= SIDEBAR ================= */
+    .sidebar {
+      width: var(--sidebar-width);
+      flex-shrink: 0;
+      padding: 18px 14px;
+      display: flex;
+      flex-direction: column;
+      will-change: width;
+      transition:
+        width var(--duration-sidebar) var(--liquid-smooth),
+        padding var(--duration-sidebar) var(--liquid-smooth);
+      user-select: none;
+      z-index: 30;
+    }
+
+    .window-dots {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 12px;
+      padding-left: 4px;
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .dot.red { background: #ff5f56; }
+    .dot.yellow { background: #ffbd2e; }
+    .dot.green { background: #27c93f; }
+
+    /* Brand Header */
+    .brand-wrapper {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 26px;
+      margin-bottom: 14px;
+    }
+
+    .brand-full,
+    .brand-short {
+      position: absolute;
+      font-weight: 800;
+      color: #ffffff;
+      transition: opacity 0.25s ease, transform 0.38s var(--liquid-spring);
+    }
+
+    .brand-full {
+      font-size: 18px;
+      letter-spacing: 0.08em;
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .brand-short {
+      font-size: 14px;
+      letter-spacing: 0.05em;
+      opacity: 0;
+      transform: scale(0.75);
+      pointer-events: none;
+    }
+
+    /* Arrow Toggle Button */
+    .toggle-btn {
+      position: absolute;
+      right: -14px;
+      top: 50%;
+      transform: translate3d(0, -50%, 0);
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.42);
+      background: linear-gradient(135deg, #3b82f6, #1e3a8a);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+      transition: transform 0.38s var(--liquid-spring);
+      z-index: 40;
+    }
+
+    .toggle-btn:active {
+      transform: translate3d(0, -50%, 0) scale(0.9);
+    }
+
+    .toggle-btn svg {
+      width: 14px;
+      height: 14px;
+      transition: transform 0.42s var(--liquid-spring);
+    }
+
+    /* Profile Row */
+    .profile-row {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 4px;
+      margin-bottom: 14px;
+      overflow: hidden;
+    }
+
+    .logo-mark {
+      width: 32px;
+      height: 32px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .profile-info {
+      display: flex;
+      flex-direction: column;
+      white-space: nowrap;
+      transition: opacity 0.22s ease, transform 0.35s var(--liquid-smooth);
+    }
+
+    .profile-domain {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: #ffffff;
+    }
+
+    .profile-role {
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.6);
+      margin-top: 1px;
+    }
+
+    .menu-label {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      color: rgba(255, 255, 255, 0.55);
+      padding: 0 8px;
+      margin-bottom: 6px;
+      text-transform: uppercase;
+    }
+
+    /* ================= LIQUID SLIDING PILL INDICATOR ================= */
+    .nav-container {
+      position: relative;
+      flex: 1;
+    }
+
+    .liquid-indicator {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 100%;
+      height: 40px;
+      border-radius: 13px;
+      background: linear-gradient(
+        135deg,
+        rgba(255, 255, 255, 0.22) 0%,
+        rgba(96, 165, 250, 0.16) 50%,
+        rgba(255, 255, 255, 0.06) 100%
+      );
+      border: 1px solid rgba(255, 255, 255, 0.45);
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+      pointer-events: none;
+      z-index: 1;
+      will-change: transform, width;
+      transition:
+        transform 0.45s var(--liquid-spring),
+        width 0.38s var(--liquid-smooth);
+    }
+
+    .nav-list {
+      position: relative;
+      z-index: 2;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .nav-item {
+      position: relative;
+      display: flex;
+      align-items: center;
+      height: 40px;
+      padding: 0 10px;
+      border-radius: 13px;
+      color: rgba(255, 255, 255, 0.8);
+      text-decoration: none;
+      cursor: pointer;
+      transition: color 0.2s ease;
+    }
+
+    .nav-item.active {
+      color: #ffffff;
+      font-weight: 600;
+    }
+
+    /* Ripple clip wrapper */
+    .ripple-box {
+      position: absolute;
+      inset: 0;
+      border-radius: 13px;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .ripple {
+      position: absolute;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.4) 0%, transparent 70%);
+      transform: scale(0);
+      animation: liquidRipple 0.55s ease-out forwards;
+    }
+
+    @keyframes liquidRipple {
+      to { transform: scale(3.2); opacity: 0; }
+    }
+
+    .nav-icon {
+      width: 20px;
+      height: 20px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      stroke: currentColor;
+      transition: transform 0.3s var(--liquid-spring);
+    }
+
+    .nav-item.active .nav-icon {
+      transform: scale(1.08);
+    }
+
+    .nav-text {
+      margin-left: 12px;
+      font-size: 13.5px;
+      white-space: nowrap;
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+      transition:
+        opacity 0.2s ease calc(var(--i, 0) * 14ms),
+        transform 0.36s var(--liquid-spring) calc(var(--i, 0) * 14ms);
+    }
+
+    .badge {
+      margin-left: auto;
+      min-width: 20px;
+      height: 20px;
+      padding: 0 5px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.18);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      font-size: 10.5px;
+      font-weight: 600;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .logout-section {
+      margin-top: auto;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    /* ================= COLLAPSED (ICON RAIL) STATE ================= */
+    .sidebar.collapsed {
+      width: var(--sidebar-collapsed-width);
+      padding: 18px 10px;
+    }
+
+    .sidebar.collapsed .window-dots {
+      justify-content: center;
+      padding-left: 0;
+      gap: 5px;
+    }
+
+    .sidebar.collapsed .brand-full {
+      opacity: 0;
+      transform: scale(0.7);
+      pointer-events: none;
+    }
+
+    .sidebar.collapsed .brand-short {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .sidebar.collapsed .toggle-btn svg {
+      transform: rotate(180deg);
+    }
+
+    .sidebar.collapsed .profile-row {
+      justify-content: center;
+      padding: 4px 0;
+      gap: 0;
+    }
+
+    .sidebar.collapsed .profile-info {
+      opacity: 0;
+      width: 0;
+      pointer-events: none;
+    }
+
+    .sidebar.collapsed .menu-label {
+      text-align: center;
+      padding: 0;
+      font-size: 9px;
+    }
+
+    .sidebar.collapsed .nav-item {
+      justify-content: center;
+      padding: 0;
+      width: 42px;
+      margin: 0 auto;
+    }
+
+    .sidebar.collapsed .nav-text {
+      opacity: 0;
+      width: 0;
+      margin-left: 0;
+      transform: translate3d(-8px, 0, 0);
+      pointer-events: none;
+    }
+
+    .sidebar.collapsed .badge {
+      position: absolute;
+      top: 4px;
+      right: 5px;
+      min-width: 15px;
+      height: 15px;
+      font-size: 9px;
+      padding: 0 3px;
+    }
+
+    /* ================= GLASSY DASHBOARD AREA ================= */
+    .dashboard {
+      flex: 1;
+      min-width: 0; /* CRITICAL FIX: prevents flex child from overflowing screen width */
+      padding: 22px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      overflow: hidden;
+    }
+
+    .dash-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .dash-title-group {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .dash-title-group h1 {
+      font-size: clamp(19px, 4vw, 24px);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .status-pill {
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(59, 130, 246, 0.22);
+      border: 1px solid rgba(96, 165, 250, 0.45);
+      color: #93c5fd;
+      white-space: nowrap;
+    }
+
+    .dash-title-group p {
+      font-size: 12.5px;
+      color: rgba(255, 255, 255, 0.6);
+      margin-top: 4px;
+      line-height: 1.4;
+    }
+
+    .dash-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      width: 100%;
+    }
+
+    @media (min-width: 860px) {
+      .dash-actions {
+        width: auto;
+      }
+    }
+
+    .glass-search {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 13px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      flex: 1;
+      min-width: 150px;
+    }
+
+    .glass-search input {
+      background: transparent;
+      border: none;
+      outline: none;
+      color: #ffffff;
+      font-size: 12.5px;
+      width: 100%;
+    }
+    .glass-search input::placeholder { color: rgba(255, 255, 255, 0.45); }
+
+    /* Liquid Segmented Filter Switch */
+    .liquid-tabs {
+      position: relative;
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      flex-shrink: 0;
+    }
+    .tab-pill {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      height: calc(100% - 6px);
+      border-radius: 9px;
+      background: linear-gradient(135deg, rgba(59, 130, 246, 0.55), rgba(37, 99, 235, 0.35));
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      will-change: transform, width;
+      transition: transform 0.4s var(--liquid-spring), width 0.4s var(--liquid-spring);
+      pointer-events: none;
+    }
+    .tab-btn {
+      position: relative;
+      z-index: 2;
+      background: transparent;
+      border: none;
+      color: rgba(255, 255, 255, 0.72);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 5px 11px;
+      cursor: pointer;
+    }
+    .tab-btn.active { color: #ffffff; font-weight: 600; }
+
+    /* Dashboard Page Transition */
+    .view-stage {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      will-change: opacity, transform;
+      transition: opacity 0.22s ease, transform 0.35s var(--liquid-smooth);
+    }
+
+    .view-stage.switching {
+      opacity: 0;
+      transform: translate3d(0, 10px, 0);
+    }
+
+    /* Responsive Stat Grid (Never overflows mobile width) */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .stat-card {
+      padding: 14px 15px;
+      border-radius: 18px;
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      min-width: 0;
+      transition: transform 0.3s var(--liquid-spring);
+    }
+
+    .stat-card:hover {
+      transform: translate3d(0, -3px, 0);
+    }
+
+    .stat-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 6px;
+      color: rgba(255, 255, 255, 0.65);
+      font-size: 12px;
+      margin-bottom: 8px;
+    }
+
+    .stat-value {
+      font-size: clamp(18px, 3.5vw, 23px);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      word-break: break-word;
+    }
+
+    .stat-trend {
+      margin-top: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #4ade80;
+      line-height: 1.3;
+    }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+      gap: 14px;
+    }
+
+    .sub-card {
+      padding: 16px 18px;
+      border-radius: 20px;
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.07) 0%, rgba(15, 23, 42, 0.25) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .card-head h3 { font-size: 14px; font-weight: 600; }
+    .card-head span { font-size: 11.5px; color: rgba(255, 255, 255, 0.55); white-space: nowrap; }
+
+    .chart-bars {
+      height: 165px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 10px;
+    }
+
+    .bar-col {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+    }
+
+    .bar-track {
+      width: 100%;
+      max-width: 30px;
+      height: 135px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: flex-end;
+      overflow: hidden;
+      padding: 2px;
+    }
+
+    .bar-fill {
+      width: 100%;
+      height: var(--h, 50%);
+      border-radius: 8px;
+      background: linear-gradient(180deg, #60a5fa 0%, #2563eb 70%, rgba(29, 78, 216, 0.45) 100%);
+      transition: height 0.5s var(--liquid-spring);
+    }
+
+    .bar-day { font-size: 10.5px; color: rgba(255, 255, 255, 0.55); }
+
+    .activity-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .activity-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 10px;
+      border-radius: 13px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      min-width: 0;
+    }
+
+    .act-avatar {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #3b82f6, #1e3a8a);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .act-details { flex: 1; min-width: 0; }
+    .act-details p {
+      font-size: 12.5px;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .act-details span { font-size: 10.5px; color: rgba(255, 255, 255, 0.52); display: block; }
+
+    .act-tag {
+      font-size: 10.5px;
+      padding: 3px 7px;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.1);
+      color: rgba(255, 255, 255, 0.85);
+      flex-shrink: 0;
+    }
+
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    table {
+      width: 100%;
+      min-width: 440px;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 12.5px;
+    }
+    th {
+      padding: 9px 10px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: rgba(255, 255, 255, 0.52);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    td {
+      padding: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      color: rgba(255, 255, 255, 0.88);
+    }
+    tr:last-child td { border-bottom: none; }
+
+    .badge-status {
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 600;
+      background: rgba(34, 197, 94, 0.18);
+      border: 1px solid rgba(74, 222, 128, 0.35);
+      color: #86efac;
+    }
+
+    /* ================= MOBILE BREAKPOINTS (FIXES CUT-OFF & OVERLAY DRAWER) ================= */
+    @media (max-width: 1024px) {
+      .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .main-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+
+    @media (max-width: 720px) {
+      body { padding: 8px; }
+      .app-shell {
+        gap: 8px;
+        min-height: calc(100dvh - 16px);
+        padding-left: calc(var(--sidebar-collapsed-width) + 8px);
+      }
+
+      /* Sidebar stays pinned on left; when opened on mobile it floats smoothly over dashboard without squeezing it */
+      .sidebar {
+        position: fixed;
+        top: 8px;
+        left: 8px;
+        bottom: 8px;
+        height: calc(100dvh - 16px);
+      }
+
+      .mobile-backdrop {
+        display: block;
+      }
+
+      .sidebar:not(.collapsed) ~ .mobile-backdrop {
+        opacity: 1;
+        pointer-events: auto;
+      }
+
+      .dashboard {
+        padding: 16px 14px;
+        border-radius: 24px;
+      }
+    }
+
+    @media (max-width: 390px) {
+      .stats-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Lightweight GPU Background -->
+  <div class="bg-canvas"></div>
+  <div class="bg-glow-layer"></div>
+
+  <!-- Main Workspace -->
+  <div class="app-shell">
+
+    <!-- ================= ICON-FIRST GLASSY SIDEBAR ================= -->
+    <aside class="sidebar glass-panel collapsed" id="sidebar">
+      <div class="window-dots">
+        <span class="dot red"></span>
+        <span class="dot yellow"></span>
+        <span class="dot green"></span>
+      </div>
+
+      <div class="brand-wrapper">
+        <span class="brand-full">CODEXR</span>
+        <span class="brand-short">CXR</span>
+
+        <button class="toggle-btn" id="toggleBtn" title="Open / Close Slider" aria-label="Toggle Sidebar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="15 18 9 12 15 6"></polyline>
+          </svg>
+        </button>
+      </div>
+
+      <div class="profile-row">
+        <div class="logo-mark">
+          <svg width="28" height="28" viewBox="0 0 36 36" fill="none">
+            <path d="M23.5 9.5H14.5C11.7386 9.5 9.5 11.7386 9.5 14.5C9.5 17.2614 11.7386 19.5 14.5 19.5H21.5C24.2614 19.5 26.5 21.7386 26.5 24.5C26.5 27.2614 24.2614 29.5 21.5 29.5H11.5" stroke="white" stroke-width="4.2" stroke-linecap="round" />
+            <path d="M25 9.5H19" stroke="rgba(255,255,255,0.45)" stroke-width="4.2" stroke-linecap="round" />
+          </svg>
+        </div>
+        <div class="profile-info">
+          <span class="profile-domain">softysta.com</span>
+          <span class="profile-role">Super Admin</span>
+        </div>
+      </div>
+
+      <div class="menu-label">MENU</div>
+
+      <div class="nav-container" id="navContainer">
+        <div class="liquid-indicator" id="liquidIndicator"></div>
+
+        <ul class="nav-list" id="navList">
+          <li>
+            <a href="#" class="nav-item active" data-item="Home" style="--i:0">
+              <span class="ripple-box"></span>
+              <span class="nav-icon">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 9.5L12 3l9 6.5V20a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 20V9.5z" />
+                  <path d="M9 21.5V13h6v8.5" />
+                </svg>
+              </span>
+              <span class="nav-text">Home</span>
+            </a>
+          </li>
+
+          <li>
+            <a href="#" class="nav-item" data-item="Post" style="--i:1">
+              <span class="ripple-box"></span>
+              <span class="nav-icon">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="3" width="18" height="18" rx="3.5" />
+                  <line x1="8" y1="8.5" x2="16" y2="8.5" />
+                  <line x1="8" y1="12.5" x2="16" y2="12.5" />
+                  <line x1="8" y1="16.5" x2="12.5" y2="16.5" />
+                </svg>
+              </span>
+              <span class="nav-text">Post</span>
+            </a>
+          </li>
+
+          <li>
+            <a href="#" class="nav-item" data-item="Messages" style="--i:2">
+              <span class="ripple-box"></span>
+              <span class="nav-icon">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="5" width="18" height="14" rx="2.5" />
+                  <path d="M3.5 7l8.5 6 8.5-6" />
+                </svg>
+              </span>
+              <span class="nav-text">Messages</span>
+            </a>
+          </li>
+
+          <li>
+            <a href="#" class="nav-item" data-item="Friends" style="--i:3">
+              <span class="ripple-box"></span>
+              <span class="nav-icon">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="9" cy="8" r="3.5" />
+                  <path d="M2.5 19.5c0-3.2 2.9-5.5 6.5-5.5s6.5 2.3 6.5 5.5" />
+                  <circle cx="17" cy="9" r="2.5" />
+                  <path d="M17 14c2.4 0 4.5 1.6 4.5 4.2" />
+                </svg>
+              </span>
+              <span class="nav-text">Friends</span>
+            </a>
+          </li>
+
+          <li>
+            <a href="#" class="nav-item" data-item="Notifications" style="--i:4">
+              <span class="ripple-box"></span>
+              <span class="nav-icon">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                  <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                </svg>
+              </span>
+              <span class="nav-text">Notifications</span>
+              <span class="badge">3</span>
+            </a>
+          </li>
+
+          <li>
+            <a href="#" class="nav-item" data-item="Group" style="--i:5">
+              <span class="ripple-box"></span>
+              <span class="nav-icon">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="7.5" r="3" />
+                  <circle cx="5.5" cy="9.5" r="2.2" />
+                  <circle cx="18.5" cy="9.5" r="2.2" />
+                  <path d="M6.5 19.5c0-2.8 2.5-4.8 5.5-4.8s5.5 2 5.5 4.8" />
+                  <path d="M2 19.5c0-2 1.5-3.5 3.5-3.5" />
+                  <path d="M22 19.5c0-2-1.5-3.5-3.5-3.5" />
+                </svg>
+              </span>
+              <span class="nav-text">Group</span>
+            </a>
+          </li>
+
+          <li>
+            <a href="#" class="nav-item" data-item="Pages" style="--i:6">
+              <span class="ripple-box"></span>
+              <span class="nav-icon">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+                  <polyline points="14 3 14 9 20 9" />
+                  <line x1="8" y1="13" x2="16" y2="13" />
+                  <line x1="8" y1="17" x2="13" y2="17" />
+                </svg>
+              </span>
+              <span class="nav-text">Pages</span>
+            </a>
+          </li>
+
+          <li>
+            <a href="#" class="nav-item" data-item="Games" style="--i:7">
+              <span class="ripple-box"></span>
+              <span class="nav-icon">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2" y="6" width="20" height="12" rx="5" />
+                  <line x1="7" y1="10" x2="7" y2="14" />
+                  <line x1="5" y1="12" x2="9" y2="12" />
+                  <circle cx="15.5" cy="10.8" r="1" fill="currentColor" />
+                  <circle cx="18" cy="13" r="1" fill="currentColor" />
+                </svg>
+              </span>
+              <span class="nav-text">Games</span>
+            </a>
+          </li>
+
+          <li>
+            <a href="#" class="nav-item" data-item="Setting" style="--i:8">
+              <span class="ripple-box"></span>
+              <span class="nav-icon">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="3" />
+                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                </svg>
+              </span>
+              <span class="nav-text">Setting</span>
+            </a>
+          </li>
+        </ul>
+      </div>
+
+      <div class="logout-section">
+        <a href="#" class="nav-item" data-item="Log Out" style="--i:9">
+          <span class="ripple-box"></span>
+          <span class="nav-icon">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18.36 6.64a9 9 0 1 1-12.73 0" />
+              <line x1="12" y1="2" x2="12" y2="12" />
+            </svg>
+          </span>
+          <span class="nav-text">Log Out</span>
+        </a>
+      </div>
+    </aside>
+
+    <!-- Mobile Backdrop to close sidebar when tapping outside -->
+    <div class="mobile-backdrop" id="mobileBackdrop"></div>
+
+    <!-- ================= GLASSY DASHBOARD ================= -->
+    <main class="dashboard glass-panel">
+      <header class="dash-header">
+        <div class="dash-title-group">
+          <h1>
+            <span id="pageTitle">Home Overview</span>
+            <span class="status-pill">Live Sync</span>
+          </h1>
+          <p id="pageSubtitle">Welcome back, Super Admin — softysta.com workspace analytics</p>
+        </div>
+
+        <div class="dash-actions">
+          <div class="glass-search">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.6)" stroke-width="2">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input type="text" placeholder="Search metrics..." />
+          </div>
+
+          <div class="liquid-tabs" id="liquidTabs">
+            <div class="tab-pill" id="tabPill"></div>
+            <button class="tab-btn active" data-range="7d">7D</button>
+            <button class="tab-btn" data-range="30d">30D</button>
+            <button class="tab-btn" data-range="1y">1Y</button>
+          </div>
+        </div>
+      </header>
+
+      <div class="view-stage" id="viewStage">
+        <section class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-top">
+              <span id="statLabel1">Total Users</span>
+              <span>↗</span>
+            </div>
+            <div class="stat-value" id="statVal1">48,920</div>
+            <div class="stat-trend" id="statTrend1">+14.8% vs last week</div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-top">
+              <span id="statLabel2">Active Posts</span>
+              <span>✦</span>
+            </div>
+            <div class="stat-value" id="statVal2">12,480</div>
+            <div class="stat-trend" id="statTrend2">+8.2% engagement</div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-top">
+              <span id="statLabel3">Unread Messages</span>
+              <span>✉</span>
+            </div>
+            <div class="stat-value" id="statVal3">342</div>
+            <div class="stat-trend" id="statTrend3">98% response rate</div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-top">
+              <span id="statLabel4">Server Load</span>
+              <span>⚡</span>
+            </div>
+            <div class="stat-value" id="statVal4">24.6%</div>
+            <div class="stat-trend" id="statTrend4">Optimal latency (18ms)</div>
+          </div>
+        </section>
+
+        <section class="main-grid">
+          <div class="sub-card">
+            <div class="card-head">
+              <h3>Traffic & Engagement Pulse</h3>
+              <span id="chartRangeLabel">Last 7 Days</span>
+            </div>
+
+            <div class="chart-bars" id="chartBars">
+              <div class="bar-col"><div class="bar-track"><div class="bar-fill" style="--h: 58%"></div></div><span class="bar-day">Mon</span></div>
+              <div class="bar-col"><div class="bar-track"><div class="bar-fill" style="--h: 76%"></div></div><span class="bar-day">Tue</span></div>
+              <div class="bar-col"><div class="bar-track"><div class="bar-fill" style="--h: 64%"></div></div><span class="bar-day">Wed</span></div>
+              <div class="bar-col"><div class="bar-track"><div class="bar-fill" style="--h: 92%"></div></div><span class="bar-day">Thu</span></div>
+              <div class="bar-col"><div class="bar-track"><div class="bar-fill" style="--h: 81%"></div></div><span class="bar-day">Fri</span></div>
+              <div class="bar-col"><div class="bar-track"><div class="bar-fill" style="--h: 96%"></div></div><span class="bar-day">Sat</span></div>
+              <div class="bar-col"><div class="bar-track"><div class="bar-fill" style="--h: 72%"></div></div><span class="bar-day">Sun</span></div>
+            </div>
+          </div>
+
+          <div class="sub-card">
+            <div class="card-head">
+              <h3>Live Activity</h3>
+              <span>Real-time</span>
+            </div>
+
+            <div class="activity-list">
+              <div class="activity-item">
+                <div class="act-avatar">AR</div>
+                <div class="act-details">
+                  <p>Aryan published a new post</p>
+                  <span>2 mins ago • Community Feed</span>
+                </div>
+                <span class="act-tag">Post</span>
+              </div>
+
+              <div class="activity-item">
+                <div class="act-avatar">NK</div>
+                <div class="act-details">
+                  <p>Nadia sent a direct message</p>
+                  <span>14 mins ago • Priority Inbox</span>
+                </div>
+                <span class="act-tag">Msg</span>
+              </div>
+
+              <div class="activity-item">
+                <div class="act-avatar">CX</div>
+                <div class="act-details">
+                  <p>CODEXR UI v3 deployed</p>
+                  <span>1 hour ago • System Node</span>
+                </div>
+                <span class="act-tag">Core</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="sub-card">
+          <div class="card-head">
+            <h3>Active Nodes & Modules</h3>
+            <span>Updated just now</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Module</th>
+                  <th>Owner</th>
+                  <th>Requests</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>softysta.com / feed-engine</td>
+                  <td>Super Admin</td>
+                  <td>18,420 / hr</td>
+                  <td><span class="badge-status">Active</span></td>
+                </tr>
+                <tr>
+                  <td>codexr / realtime-socket</td>
+                  <td>System Bot</td>
+                  <td>9,115 / hr</td>
+                  <td><span class="badge-status">Active</span></td>
+                </tr>
+                <tr>
+                  <td>media-cdn / glass-assets</td>
+                  <td>Edge Worker</td>
+                  <td>31,904 / hr</td>
+                  <td><span class="badge-status">Active</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const sidebar = document.getElementById('sidebar');
+    const toggleBtn = document.getElementById('toggleBtn');
+    const mobileBackdrop = document.getElementById('mobileBackdrop');
+    const navItems = document.querySelectorAll('.nav-item[data-item]');
+    const liquidIndicator = document.getElementById('liquidIndicator');
+    const viewStage = document.getElementById('viewStage');
+
+    const viewData = {
+      Home: {
+        title: 'Home Overview',
+        subtitle: 'Welcome back, Super Admin — softysta.com workspace analytics',
+        stats: [
+          ['Total Users', '48,920', '+14.8% vs last week'],
+          ['Active Posts', '12,480', '+8.2% engagement'],
+          ['Unread Messages', '342', '98% response rate'],
+          ['Server Load', '24.6%', 'Optimal latency (18ms)']
+        ],
+        bars: [58, 76, 64, 92, 81, 96, 72]
+      },
+      Post: {
+        title: 'Post Management',
+        subtitle: 'Manage scheduled articles, media uploads, and trending threads',
+        stats: [
+          ['Published Posts', '12,480', '+214 today'],
+          ['Total Reach', '1.42M', '+19.4% impressions'],
+          ['Avg. Read Time', '3m 42s', '+18s vs average'],
+          ['Pending Review', '7', 'All clean']
+        ],
+        bars: [45, 62, 88, 74, 95, 84, 68]
+      },
+      Messages: {
+        title: 'Messages & Inbox',
+        subtitle: 'Encrypted direct messages and support ticket channels',
+        stats: [
+          ['Inbox Threads', '1,290', '42 active now'],
+          ['Unread', '342', '12 high priority'],
+          ['Avg Reply Time', '4m 10s', 'Fastest tier'],
+          ['Resolved Today', '189', '99.1% satisfaction']
+        ],
+        bars: [70, 82, 79, 65, 90, 88, 75]
+      },
+      Friends: {
+        title: 'Friends & Network',
+        subtitle: 'Connected creators, mutual circles, and active collaborators',
+        stats: [
+          ['Connections', '2,840', '+36 this week'],
+          ['Online Now', '418', '14.7% active'],
+          ['Pending Requests', '19', '5 mutuals'],
+          ['Top Collaborators', '64', 'Verified badge']
+        ],
+        bars: [52, 68, 74, 85, 79, 94, 88]
+      },
+      Notifications: {
+        title: 'Notifications Center',
+        subtitle: 'System alerts, mentions, and real-time webhook triggers',
+        stats: [
+          ['Unread Alerts', '3', 'Action required'],
+          ['Mentions Today', '84', '+12% growth'],
+          ['Security Events', '0', 'System protected'],
+          ['Push Delivery', '99.8%', 'Zero drops']
+        ],
+        bars: [35, 50, 42, 78, 60, 55, 48]
+      },
+      Group: {
+        title: 'Community Groups',
+        subtitle: 'Moderated hubs, private developer channels, and group events',
+        stats: [
+          ['Active Groups', '64', '8 featured'],
+          ['Group Members', '29,510', '+620 this month'],
+          ['Daily Discussions', '1,840', 'High activity'],
+          ['Moderation Queue', '2', 'Auto-filtered']
+        ],
+        bars: [66, 72, 85, 80, 91, 97, 83]
+      },
+      Pages: {
+        title: 'Managed Pages',
+        subtitle: 'Landing pages, brand storefronts, and SEO performance',
+        stats: [
+          ['Live Pages', '28', 'All SSL verified'],
+          ['Page Views', '310.5K', '+24.1% traffic'],
+          ['Conversion Rate', '4.85%', '+0.6% lift'],
+          ['Core Web Vitals', '99 / 100', 'Ultra fast']
+        ],
+        bars: [60, 74, 81, 89, 86, 93, 90]
+      },
+      Games: {
+        title: 'Arcade & Games Hub',
+        subtitle: 'Interactive HTML5 mini-games, leaderboards, and tournaments',
+        stats: [
+          ['Active Players', '9,420', 'Peak concurrent'],
+          ['Matches Played', '54,110', '+31% weekend'],
+          ['Top Prize Pool', '$2,500', 'Season 4 live'],
+          ['Avg FPS / Ping', '120 / 16ms', 'Smooth tickrate']
+        ],
+        bars: [55, 64, 70, 88, 95, 99, 92]
+      },
+      Setting: {
+        title: 'Workspace Settings',
+        subtitle: 'Configure glassmorphism theme, API keys, and Super Admin permissions',
+        stats: [
+          ['API Keys Active', '6', 'Rotated 4d ago'],
+          ['2FA Security', 'Enabled', 'Hardware + App'],
+          ['Storage Used', '42.8 GB', '100 GB Plan'],
+          ['Build Version', 'v3.4.0', 'CODEXR Engine']
+        ],
+        bars: [40, 42, 41, 45, 44, 46, 45]
+      }
+    };
+
+    // Pure GPU transform positioning (zero layout thrashing)
+    function moveLiquidIndicator(targetEl) {
+      if (!targetEl || targetEl.dataset.item === 'Log Out') return;
+
+      const isCollapsed = sidebar.classList.contains('collapsed');
+      const offsetTop = targetEl.offsetTop;
+
+      if (isCollapsed) {
+        liquidIndicator.style.width = '42px';
+        liquidIndicator.style.transform = `translate3d(3px, ${offsetTop}px, 0)`;
+      } else {
+        liquidIndicator.style.width = '100%';
+        liquidIndicator.style.transform = `translate3d(0px, ${offsetTop}px, 0)`;
+      }
+    }
+
+    function createRipple(e, element) {
+      const box = element.querySelector('.ripple-box');
+      if (!box) return;
+      const rect = element.getBoundingClientRect();
+      const size = Math.max(rect.width, rect.height);
+      const ripple = document.createElement('span');
+      ripple.className = 'ripple';
+      ripple.style.width = ripple.style.height = `${size}px`;
+      ripple.style.left = `${e.clientX - rect.left - size / 2}px`;
+      ripple.style.top = `${e.clientY - rect.top - size / 2}px`;
+      box.appendChild(ripple);
+      setTimeout(() => ripple.remove(), 550);
+    }
+
+    function switchDashboardContent(key) {
+      const data = viewData[key];
+      if (!data) return;
+
+      viewStage.classList.add('switching');
+
+      setTimeout(() => {
+        document.getElementById('pageTitle').textContent = data.title;
+        document.getElementById('pageSubtitle').textContent = data.subtitle;
+
+        data.stats.forEach((st, idx) => {
+          document.getElementById(`statLabel${idx + 1}`).textContent = st[0];
+          document.getElementById(`statVal${idx + 1}`).textContent = st[1];
+          document.getElementById(`statTrend${idx + 1}`).textContent = st[2];
+        });
+
+        const barFills = document.querySelectorAll('.bar-fill');
+        data.bars.forEach((val, idx) => {
+          if (barFills[idx]) barFills[idx].style.setProperty('--h', `${val}%`);
+        });
+
+        viewStage.classList.remove('switching');
+      }, 200);
+    }
+
+    navItems.forEach((item) => {
+      item.addEventListener('click', (e) => {
+        e.preventDefault();
+        createRipple(e, item);
+
+        if (item.dataset.item === 'Log Out') return;
+
+        navItems.forEach((el) => el.classList.remove('active'));
+        item.classList.add('active');
+
+        moveLiquidIndicator(item);
+        switchDashboardContent(item.dataset.item);
+
+        // Auto-collapse drawer on mobile after picking a menu item
+        if (window.innerWidth <= 720 && !sidebar.classList.contains('collapsed')) {
+          sidebar.classList.add('collapsed');
+          requestAnimationFrame(() => moveLiquidIndicator(item));
+        }
+      });
+    });
+
+    toggleBtn.addEventListener('click', () => {
+      sidebar.classList.toggle('collapsed');
+      const activeItem = document.querySelector('.nav-item.active');
+      requestAnimationFrame(() => moveLiquidIndicator(activeItem));
+    });
+
+    mobileBackdrop.addEventListener('click', () => {
+      sidebar.classList.add('collapsed');
+      const activeItem = document.querySelector('.nav-item.active');
+      requestAnimationFrame(() => moveLiquidIndicator(activeItem));
+    });
+
+    // Dashboard Filter Tabs
+    const tabBtns = document.querySelectorAll('.tab-btn');
+    const tabPill = document.getElementById('tabPill');
+
+    function moveTabPill(btn) {
+      tabPill.style.width = `${btn.offsetWidth}px`;
+      tabPill.style.transform = `translate3d(${btn.offsetLeft - 3}px, 0, 0)`;
+    }
+
+    const rangeMultipliers = {
+      '7d': { label: 'Last 7 Days', bars: [58, 76, 64, 92, 81, 96, 72] },
+      '30d': { label: 'Last 30 Days', bars: [72, 84, 78, 95, 89, 91, 86] },
+      '1y': { label: 'Yearly Overview', bars: [64, 70, 82, 88, 94, 98, 95] }
+    };
+
+    tabBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        tabBtns.forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        moveTabPill(btn);
+
+        const cfg = rangeMultipliers[btn.dataset.range];
+        document.getElementById('chartRangeLabel').textContent = cfg.label;
+        document.querySelectorAll('.bar-fill').forEach((bar, i) => {
+          bar.style.setProperty('--h', `${cfg.bars[i]}%`);
+        });
+      });
+    });
+
+    window.addEventListener('load', () => {
+      const activeItem = document.querySelector('.nav-item.active');
+      const activeTab = document.querySelector('.tab-btn.active');
+      moveLiquidIndicator(activeItem);
+      moveTabPill(activeTab);
+    });
+
+    window.addEventListener('resize', () => {
+      const activeItem = document.querySelector('.nav-item.active');
+      const activeTab = document.querySelector('.tab-btn.active');
+      moveLiquidIndicator(activeItem);
+      moveTabPill(activeTab);
+    });
+  </script>
+</body>
+</html>
